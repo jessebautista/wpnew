@@ -18,7 +18,7 @@ interface MapWithModalsProps {
 export function MapWithModals({ 
   items, 
   height = '500px',
-  center = [40.7128, -74.0060],
+  center = [-74.0060, 40.7128],
   zoom = 2,
   itemType
 }: MapWithModalsProps) {

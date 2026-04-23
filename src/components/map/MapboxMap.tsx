@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Piano, Event } from '../../types'
 
 // Declare mapboxgl as a global variable from the CDN script
@@ -7,8 +7,6 @@ declare global {
     mapboxgl: any
   }
 }
-
-const mapboxgl = window.mapboxgl
 
 // Type for map item (either Piano or Event)
 type MapItem = Piano | Event
@@ -36,9 +34,6 @@ interface MapboxMapProps {
   onEventModalOpen?: (event: Event) => void
 }
 
-// Use the same Mapbox access token from the reference project
-mapboxgl.accessToken = 'pk.eyJ1Ijoic2ZoYWRtaW4iLCJhIjoiY2t6bWZnY2VhNWY0djJwdHZhZnpvY3prbSJ9.5vyd64pGtGwl9YfMNFH9eQ'
-
 export function MapboxMap({ 
   items, 
   onItemSelect, 
@@ -57,19 +52,17 @@ export function MapboxMap({
   const [mapError, setMapError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
 
-  const handleItemClick = (item: MapItem) => {
+  const handleItemClick = useCallback((item: MapItem) => {
     if (showModal) {
-      // Use modal callbacks if provided
       if (isPiano(item) && onPianoModalOpen) {
         onPianoModalOpen(item)
       } else if (isEvent(item) && onEventModalOpen) {
         onEventModalOpen(item)
       }
     } else {
-      // Use regular callback
       onItemSelect?.(item)
     }
-  }
+  }, [showModal, onPianoModalOpen, onEventModalOpen, onItemSelect])
 
   // Filter out items without valid coordinates
   const validItems = items.filter(item => 
@@ -79,22 +72,25 @@ export function MapboxMap({
   console.log('[MAPBOX] Rendering MapboxMap with', validItems.length, 'valid items')
   console.log('[MAPBOX] Map center:', center, 'zoom:', zoom)
 
-  // Initialize map
+  // Initialize map — run only once on mount
   useEffect(() => {
     if (!mapContainer.current || map.current) return
 
-    // Check if mapboxgl is available
-    if (!mapboxgl) {
+    // Read lazily so the CDN script has time to load
+    if (!window.mapboxgl) {
       console.error('[MAPBOX] Mapbox GL JS not loaded from CDN')
       setMapError('Mapbox GL JS not loaded')
       setIsLoading(false)
       return
     }
 
+    // Set access token inside the effect, after the CDN script has loaded
+    window.mapboxgl.accessToken = 'pk.eyJ1Ijoic2ZoYWRtaW4iLCJhIjoiY2t6bWZnY2VhNWY0djJwdHZhZnpvY3prbSJ9.5vyd64pGtGwl9YfMNFH9eQ'
+
     try {
       console.log('[MAPBOX] Initializing map...')
       
-      map.current = new mapboxgl.Map({
+      map.current = new window.mapboxgl.Map({
         container: mapContainer.current,
         style: 'mapbox://styles/mapbox/streets-v12',
         center: center,
@@ -107,7 +103,7 @@ export function MapboxMap({
 
       // Add navigation controls
       map.current.addControl(
-        new mapboxgl.NavigationControl({
+        new window.mapboxgl.NavigationControl({
           showCompass: false,
           visualizePitch: false
         }),
@@ -115,7 +111,7 @@ export function MapboxMap({
       )
 
       // Add geolocate control
-      const geolocate = new mapboxgl.GeolocateControl({
+      const geolocate = new window.mapboxgl.GeolocateControl({
         positionOptions: {
           enableHighAccuracy: true
         },
@@ -148,7 +144,13 @@ export function MapboxMap({
         map.current.remove()
       }
     }
-  }, [center, zoom])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps -- intentionally run once; center/zoom changes handled by flyTo effect below
+
+  // Fly to new center/zoom when they change (after map is loaded)
+  useEffect(() => {
+    if (!map.current || !mapLoaded) return
+    map.current.flyTo({ center, zoom })
+  }, [center, zoom, mapLoaded])
 
   // Update map view when items change
   useEffect(() => {
@@ -156,7 +158,7 @@ export function MapboxMap({
 
     console.log('[MAPBOX] Fitting map to', validItems.length, 'items')
     
-    const bounds = new mapboxgl.LngLatBounds()
+    const bounds = new window.mapboxgl.LngLatBounds()
     validItems.forEach(item => {
       bounds.extend([item.longitude!, item.latitude!])
     })
@@ -227,7 +229,7 @@ export function MapboxMap({
       })
 
       // Create marker
-      const marker = new mapboxgl.Marker(el)
+      const marker = new window.mapboxgl.Marker(el)
         .setLngLat([item.longitude!, item.latitude!])
         .addTo(map.current!)
 
